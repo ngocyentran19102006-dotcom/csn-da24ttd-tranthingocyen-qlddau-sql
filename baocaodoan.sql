@@ -1,3 +1,7 @@
+-- CSDL QUẢN LÝ ĐỊA ĐIỂM ĂN UỐNG - BẢN ĐỐI CHIẾU BÁO CÁO
+-- Chỉ chạy một lần trên cơ sở dữ liệu mới, chưa tồn tại.
+-- Nếu QUANLYDIADIEMANUONG đã tồn tại, hãy sao lưu và dùng môi trường mới.
+-- Không tự động xóa cơ sở dữ liệu cũ.
 -- PHẦN 1: KHAI BÁO DỮ LIỆU
 USE master;
 GO
@@ -6,6 +10,8 @@ CREATE DATABASE QUANLYDIADIEMANUONG;
 GO
 
 USE QUANLYDIADIEMANUONG;
+GO
+SET NOCOUNT ON;
 GO
 
 -- 1. Bảng KhuVuc
@@ -28,7 +34,7 @@ CREATE TABLE NguoiDung (
     HoTen NVARCHAR(100) NOT NULL,
     Email VARCHAR(100) NOT NULL UNIQUE,
     SoDienThoai VARCHAR(15) NULL,
-    NgayThamGia DATE DEFAULT GETDATE()
+    NgayThamGia DATE NULL DEFAULT GETDATE()
 );
 
 -- 4. Bảng DiaDiem
@@ -39,7 +45,7 @@ CREATE TABLE DiaDiem (
     DienThoai VARCHAR(15) NULL,
     GiaThapNhat DECIMAL(12, 0) NOT NULL CHECK (GiaThapNhat >= 0),
     GiaCaoNhat DECIMAL(12, 0) NOT NULL,
-    TrangThai NVARCHAR(50) DEFAULT N'Đang hoạt động',
+    TrangThai NVARCHAR(50) NULL DEFAULT N'Đang hoạt động',
     MaKV VARCHAR(10) NOT NULL,
     MaLH VARCHAR(10) NOT NULL,
     CONSTRAINT CK_DiaDiem_Gia CHECK (GiaCaoNhat >= GiaThapNhat),
@@ -58,10 +64,11 @@ CREATE TABLE MonAn (
     MaMon VARCHAR(10) PRIMARY KEY,
     TenMon NVARCHAR(150) NOT NULL,
     DonGia DECIMAL(12, 0) NOT NULL CHECK (DonGia > 0),
-    DonViTinh NVARCHAR(30) DEFAULT N'Phần',
-    TrangThaiMon NVARCHAR(50) DEFAULT N'Còn món',
+    DonViTinh NVARCHAR(30) NULL DEFAULT N'Phần',
+    TrangThaiMon NVARCHAR(50) NULL DEFAULT N'Còn món',
     MaDD VARCHAR(10) NOT NULL,
     MaDM VARCHAR(10) NOT NULL,
+    CONSTRAINT UQ_MonAn_DiaDiem_TenMon UNIQUE (MaDD, TenMon),
     CONSTRAINT FK_MonAn_DiaDiem FOREIGN KEY (MaDD) REFERENCES DiaDiem(MaDD),
     CONSTRAINT FK_MonAn_DanhMucMon FOREIGN KEY (MaDM) REFERENCES DanhMucMon(MaDM)
 );
@@ -71,7 +78,7 @@ CREATE TABLE DanhGia (
     MaDG INT IDENTITY(1,1) PRIMARY KEY,
     DiemSo TINYINT NOT NULL CHECK (DiemSo BETWEEN 1 AND 5),
     NoiDung NVARCHAR(500) NULL,
-    NgayDanhGia DATETIME DEFAULT GETDATE(),
+    NgayDanhGia DATETIME NULL DEFAULT GETDATE(),
     MaND VARCHAR(10) NOT NULL,
     MaDD VARCHAR(10) NOT NULL,
     CONSTRAINT FK_DanhGia_NguoiDung FOREIGN KEY (MaND) REFERENCES NguoiDung(MaND),
@@ -241,115 +248,20 @@ INSERT INTO GioMoCua (MaDD, NgayTrongTuan, GioMoCua, GioDongCua) VALUES
 ('DD12', 2, '16:00:00', '23:30:00');
 GO
 
-SELECT dd.MaDD, dd.TenDD, dd.DiaChi, dd.GiaThapNhat, dd.GiaCaoNhat
-FROM DiaDiem dd
-WHERE dd.TrangThai = N'Đang hoạt động';
-
-SELECT dd.MaDD, dd.TenDD, dd.DiaChi, kv.TenKV
-FROM DiaDiem dd
-INNER JOIN KhuVuc kv ON dd.MaKV = kv.MaKV
-WHERE kv.TenKV IN (N'Trà Vinh', N'Cần Thơ')
-ORDER BY dd.TenDD ASC;
-
-SELECT dd.MaDD, dd.TenDD, dd.DiaChi, dd.GiaThapNhat, lh.TenLH
-FROM DiaDiem dd
-INNER JOIN LoaiHinh lh ON dd.MaLH = lh.MaLH
-WHERE lh.TenLH = N'Cà phê - Trà sữa' AND dd.GiaThapNhat <= 25000;
-
-SELECT DISTINCT dd.MaDD, dd.TenDD, dd.DiaChi, gm.GioMoCua, gm.GioDongCua
-FROM DiaDiem dd
-INNER JOIN GioMoCua gm ON dd.MaDD = gm.MaDD
-WHERE gm.GioDongCua > '22:00:00' AND dd.TrangThai = N'Đang hoạt động';
-
-SELECT m.MaMon, m.TenMon, m.DonGia, m.DonViTinh, dd.TenDD
-FROM MonAn m
-INNER JOIN DiaDiem dd ON m.MaDD = dd.MaDD
-WHERE m.TenMon LIKE N'%Lẩu%' OR m.TenMon LIKE N'%Bún%';
-
-SELECT kv.MaKV, kv.TenKV, COUNT(dd.MaDD) AS SoLuongDiaDiem
-FROM KhuVuc kv
-LEFT JOIN DiaDiem dd ON kv.MaKV = dd.MaKV
-GROUP BY kv.MaKV, kv.TenKV
-ORDER BY SoLuongDiaDiem DESC;
-
-SELECT dd.MaDD, dd.TenDD, COUNT(m.MaMon) AS TongSoMon
-FROM DiaDiem dd
-INNER JOIN MonAn m ON dd.MaDD = m.MaDD
-GROUP BY dd.MaDD, dd.TenDD
-HAVING COUNT(m.MaMon) >= 2
-ORDER BY TongSoMon DESC;
-
-SELECT dd.MaDD, dd.TenDD,
-       COUNT(dg.MaDG) AS SoLuotDanhGia,
-       ISNULL(CAST(AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) AS DECIMAL(4,2)), 0) AS DiemTrungBinh
-FROM DiaDiem dd
-LEFT JOIN DanhGia dg ON dd.MaDD = dg.MaDD
-GROUP BY dd.MaDD, dd.TenDD
-ORDER BY DiemTrungBinh DESC, SoLuotDanhGia DESC;
-
-SELECT dm.MaDM, dm.TenDM,
-       COUNT(m.MaMon) AS SoMon,
-       MIN(m.DonGia) AS GiaThapNhat,
-       MAX(m.DonGia) AS GiaCaoNhat,
-       CAST(AVG(m.DonGia) AS DECIMAL(12,0)) AS GiaTrungBinh
-FROM DanhMucMon dm
-INNER JOIN MonAn m ON dm.MaDM = m.MaDM
-GROUP BY dm.MaDM, dm.TenDM;
-
-SELECT nd.MaND, nd.HoTen, nd.Email, COUNT(dg.MaDG) AS SoLuotBinhLuan
-FROM NguoiDung nd
-LEFT JOIN DanhGia dg ON nd.MaND = dg.MaND
-GROUP BY nd.MaND, nd.HoTen, nd.Email
-ORDER BY SoLuotBinhLuan DESC;
-
-SELECT dd.MaDD, dd.TenDD,
-       CAST(AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) AS DECIMAL(4,2)) AS DiemTB
-FROM DiaDiem dd
-INNER JOIN DanhGia dg ON dd.MaDD = dg.MaDD
-GROUP BY dd.MaDD, dd.TenDD
-HAVING AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) > (
-    SELECT AVG(CAST(DiemSo AS DECIMAL(4,2))) FROM DanhGia
-);
-
-SELECT MaDD, TenDD, DiaChi, TrangThai
-FROM DiaDiem
-WHERE MaDD NOT IN (SELECT DISTINCT MaDD FROM DanhGia);
-
-WITH MonDatNhat_CTE AS (
-    SELECT m.MaDD, dd.TenDD, m.TenMon, m.DonGia,
-           RANK() OVER (PARTITION BY m.MaDD ORDER BY m.DonGia DESC) AS ThuHangGia
-    FROM MonAn m
-    INNER JOIN DiaDiem dd ON m.MaDD = dd.MaDD
-)
-SELECT MaDD, TenDD, TenMon AS MonGiaCaoNhat, DonGia
-FROM MonDatNhat_CTE
-WHERE ThuHangGia = 1;
-
-WITH DiemDiaDiem AS (
-    SELECT dd.MaDD, dd.TenDD, kv.TenKV,
-           ISNULL(CAST(AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) AS DECIMAL(4,2)), 0) AS DiemTB
-    FROM DiaDiem dd
-    INNER JOIN KhuVuc kv ON dd.MaKV = kv.MaKV
-    LEFT JOIN DanhGia dg ON dd.MaDD = dg.MaDD
-    GROUP BY dd.MaDD, dd.TenDD, kv.TenKV
-)
-SELECT TenKV, TenDD, DiemTB,
-       DENSE_RANK() OVER (PARTITION BY TenKV ORDER BY DiemTB DESC) AS XepHangKhuVuc
-FROM DiemDiaDiem;
-
-SELECT dd.MaDD, dd.TenDD, dd.DiaChi
-FROM DiaDiem dd
-WHERE dd.MaDD IN (
-    SELECT m.MaDD FROM MonAn m JOIN DanhMucMon dm ON m.MaDM = dm.MaDM WHERE dm.TenDM = N'Món chính'
-    INTERSECT
-    SELECT m.MaDD FROM MonAn m JOIN DanhMucMon dm ON m.MaDM = dm.MaDM WHERE dm.TenDM = N'Đồ uống'
-);
-
-SELECT dd.MaDD, dd.TenDD, STRING_AGG(ti.TenTI, N', ') AS DanhSachTienIch
-FROM DiaDiem dd
-INNER JOIN DiaDiem_TienIch ddt ON dd.MaDD = ddt.MaDD
-INNER JOIN TienIch ti ON ddt.MaTI = ti.MaTI
-GROUP BY dd.MaDD, dd.TenDD;
+-- PHẦN 2: TẠO FUNCTION, VIEW VÀ STORED PROCEDURE
+CREATE FUNCTION dbo.fn_XepLoaiDiaDiem (@DiemTB DECIMAL(4,2))
+RETURNS NVARCHAR(30)
+AS
+BEGIN
+    RETURN CASE
+        WHEN @DiemTB IS NULL OR @DiemTB = 0 THEN N'Chưa được đánh giá'
+        WHEN @DiemTB >= 4.5 THEN N'Rất tốt'
+        WHEN @DiemTB >= 4 THEN N'Tốt'
+        WHEN @DiemTB >= 3 THEN N'Khá'
+        WHEN @DiemTB >= 2 THEN N'Trung bình'
+        ELSE N'Chưa tốt'
+    END;
+END;
 GO
 
 CREATE VIEW vw_ThongTinTongHopDiaDiem AS
@@ -367,9 +279,6 @@ LEFT JOIN DanhGia dg ON dd.MaDD = dg.MaDD
 GROUP BY dd.MaDD, dd.TenDD, kv.TenKV, lh.TenLH, dd.DiaChi, dd.GiaThapNhat, dd.GiaCaoNhat, dd.TrangThai;
 GO
 
-SELECT * FROM vw_ThongTinTongHopDiaDiem;
-GO
-
 CREATE VIEW vw_TopDiaDiemUyTin AS
 SELECT dd.MaDD, dd.TenDD, kv.TenKV,
        COUNT(dg.MaDG) AS TongLuotDanhGia,
@@ -379,9 +288,6 @@ INNER JOIN KhuVuc kv ON dd.MaKV = kv.MaKV
 INNER JOIN DanhGia dg ON dd.MaDD = dg.MaDD
 GROUP BY dd.MaDD, dd.TenDD, kv.TenKV
 HAVING AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) >= 4.5 AND COUNT(dg.MaDG) >= 2;
-GO
-
-SELECT * FROM vw_TopDiaDiemUyTin;
 GO
 
 CREATE PROCEDURE sp_TimKiemDiaDiemTheoKhuVucVaGia
@@ -400,9 +306,6 @@ BEGIN
 END;
 GO
 
-EXEC sp_TimKiemDiaDiemTheoKhuVucVaGia @TenKhuVuc = N'Trà Vinh', @GiaToiDa = 50000;
-GO
-
 CREATE PROCEDURE sp_XemThucDonTheoDiaDiem
     @MaDD VARCHAR(10)
 AS
@@ -414,9 +317,6 @@ BEGIN
     WHERE m.MaDD = @MaDD
     ORDER BY dm.TenDM, m.DonGia ASC;
 END;
-GO
-
-EXEC sp_XemThucDonTheoDiaDiem @MaDD = 'DD03';
 GO
 
 CREATE PROCEDURE sp_ThemDanhGiaMoi
@@ -438,7 +338,7 @@ BEGIN
         RETURN;
     END
 
-    IF @DiemSo < 1 OR @DiemSo > 5
+    IF @DiemSo IS NULL OR @DiemSo < 1 OR @DiemSo > 5
     BEGIN
         PRINT N'Lỗi: Điểm đánh giá phải nằm trong khoảng từ 1 đến 5 sao!';
         RETURN;
@@ -451,5 +351,212 @@ BEGIN
 END;
 GO
 
-EXEC sp_ThemDanhGiaMoi @MaND = 'ND08', @MaDD = 'DD01', @DiemSo = 5, @NoiDung = N'Món đặc sản rất ngon, sẽ quay lại!';
+-- PHẦN 3: KẾT QUẢ MINH HỌA THEO THỨ TỰ HÌNH TRONG BÁO CÁO
+-- Hình 4.1 và 4.2: xem Object Explorer và Database Diagram trong SSMS.
+-- Hình 4.3: 12 dòng
+SELECT * FROM DiaDiem ORDER BY MaDD;
+-- Hình 4.4: 23 dòng
+SELECT * FROM MonAn ORDER BY MaMon;
+-- Hình 4.5: 17 dòng trước khi thêm đánh giá mới
+SELECT * FROM DanhGia ORDER BY MaDG;
+
+-- Hình 4.6: 8 dòng (truy vấn 02/20)
+SELECT dd.MaDD, dd.TenDD, dd.DiaChi, kv.TenKV
+FROM DiaDiem dd
+INNER JOIN KhuVuc kv ON dd.MaKV = kv.MaKV
+WHERE kv.TenKV IN (N'Trà Vinh', N'Cần Thơ')
+ORDER BY dd.TenDD ASC;
+
+-- Hình 4.7: 6 dòng (truy vấn 06/20)
+SELECT kv.MaKV, kv.TenKV,
+COUNT(dd.MaDD) AS SoLuongDiaDiem
+FROM KhuVuc kv
+LEFT JOIN DiaDiem dd ON kv.MaKV = dd.MaKV
+GROUP BY kv.MaKV, kv.TenKV
+ORDER BY SoLuongDiaDiem DESC, kv.MaKV ASC;
+
+-- Hình 4.8: 12 dòng (truy vấn 14/20)
+WITH DiemDiaDiem AS (
+    SELECT dd.MaDD, dd.TenDD, kv.TenKV,
+           ISNULL(CAST(AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) AS DECIMAL(4,2)), 0) AS DiemTB
+    FROM DiaDiem dd
+    INNER JOIN KhuVuc kv ON dd.MaKV = kv.MaKV
+    LEFT JOIN DanhGia dg ON dd.MaDD = dg.MaDD
+    GROUP BY dd.MaDD, dd.TenDD, kv.TenKV
+)
+SELECT TenKV, TenDD, DiemTB,
+       DENSE_RANK() OVER (PARTITION BY TenKV ORDER BY DiemTB DESC) AS XepHangKhuVuc
+FROM DiemDiaDiem
+ORDER BY TenKV ASC, XepHangKhuVuc ASC, MaDD ASC;
+
+-- Hình 4.9: kết quả tìm kiếm qua thủ tục lưu trữ (3 dòng)
+EXEC sp_TimKiemDiaDiemTheoKhuVucVaGia @TenKhuVuc = N'Trà Vinh', @GiaToiDa = 50000;
+GO
+
+-- PHẦN 4: CÁC TRUY VẤN MINH HỌA CÒN LẠI (tổng cộng 20 truy vấn, gồm 3 truy vấn trên)
+-- Truy vấn 01/20: Danh sách địa điểm đang hoạt động
+SELECT dd.MaDD, dd.TenDD, dd.DiaChi, dd.GiaThapNhat, dd.GiaCaoNhat
+FROM DiaDiem dd
+WHERE dd.TrangThai = N'Đang hoạt động';
+
+-- Truy vấn 03/20: Tìm quán cà phê - trà sữa theo giá
+SELECT dd.MaDD, dd.TenDD, dd.DiaChi, dd.GiaThapNhat, lh.TenLH
+FROM DiaDiem dd
+INNER JOIN LoaiHinh lh ON dd.MaLH = lh.MaLH
+WHERE lh.TenLH = N'Cà phê - Trà sữa' AND dd.GiaThapNhat <= 25000;
+
+-- Truy vấn 04/20: Tìm địa điểm đóng cửa sau 22 giờ
+SELECT DISTINCT dd.MaDD, dd.TenDD, dd.DiaChi, gm.GioMoCua, gm.GioDongCua
+FROM DiaDiem dd
+INNER JOIN GioMoCua gm ON dd.MaDD = gm.MaDD
+WHERE gm.GioDongCua > '22:00:00' AND dd.TrangThai = N'Đang hoạt động';
+
+-- Truy vấn 05/20: Tìm món bún và lẩu
+SELECT m.MaMon, m.TenMon, m.DonGia, m.DonViTinh, dd.TenDD
+FROM MonAn m
+INNER JOIN DiaDiem dd ON m.MaDD = dd.MaDD
+WHERE m.TenMon LIKE N'%Lẩu%' OR m.TenMon LIKE N'%Bún%';
+
+-- Truy vấn 07/20: Đếm món tại các địa điểm có ít nhất 2 món
+SELECT dd.MaDD, dd.TenDD, COUNT(m.MaMon) AS TongSoMon
+FROM DiaDiem dd
+INNER JOIN MonAn m ON dd.MaDD = m.MaDD
+GROUP BY dd.MaDD, dd.TenDD
+HAVING COUNT(m.MaMon) >= 2
+ORDER BY TongSoMon DESC;
+
+-- Truy vấn 08/20: Thống kê đánh giá theo địa điểm
+SELECT dd.MaDD, dd.TenDD,
+       COUNT(dg.MaDG) AS SoLuotDanhGia,
+       ISNULL(CAST(AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) AS DECIMAL(4,2)), 0) AS DiemTrungBinh
+FROM DiaDiem dd
+LEFT JOIN DanhGia dg ON dd.MaDD = dg.MaDD
+GROUP BY dd.MaDD, dd.TenDD
+ORDER BY DiemTrungBinh DESC, SoLuotDanhGia DESC;
+
+-- Truy vấn 09/20: Thống kê giá món theo danh mục
+SELECT dm.MaDM, dm.TenDM,
+       COUNT(m.MaMon) AS SoMon,
+       MIN(m.DonGia) AS GiaThapNhat,
+       MAX(m.DonGia) AS GiaCaoNhat,
+       CAST(AVG(m.DonGia) AS DECIMAL(12,0)) AS GiaTrungBinh
+FROM DanhMucMon dm
+INNER JOIN MonAn m ON dm.MaDM = m.MaDM
+GROUP BY dm.MaDM, dm.TenDM;
+
+-- Truy vấn 10/20: Đếm lượt bình luận theo người dùng
+SELECT nd.MaND, nd.HoTen, nd.Email, COUNT(dg.MaDG) AS SoLuotBinhLuan
+FROM NguoiDung nd
+LEFT JOIN DanhGia dg ON nd.MaND = dg.MaND
+GROUP BY nd.MaND, nd.HoTen, nd.Email
+ORDER BY SoLuotBinhLuan DESC;
+
+-- Truy vấn 11/20: Tìm địa điểm có điểm cao hơn trung bình chung
+SELECT dd.MaDD, dd.TenDD,
+       CAST(AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) AS DECIMAL(4,2)) AS DiemTB
+FROM DiaDiem dd
+INNER JOIN DanhGia dg ON dd.MaDD = dg.MaDD
+GROUP BY dd.MaDD, dd.TenDD
+HAVING AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) > (
+    SELECT AVG(CAST(DiemSo AS DECIMAL(4,2))) FROM DanhGia
+);
+
+-- Truy vấn 12/20: Tìm địa điểm chưa có đánh giá
+SELECT MaDD, TenDD, DiaChi, TrangThai
+FROM DiaDiem
+WHERE MaDD NOT IN (SELECT DISTINCT MaDD FROM DanhGia);
+
+-- Truy vấn 13/20: Tìm món có giá cao nhất theo địa điểm
+WITH MonDatNhat_CTE AS (
+    SELECT m.MaDD, dd.TenDD, m.TenMon, m.DonGia,
+           RANK() OVER (PARTITION BY m.MaDD ORDER BY m.DonGia DESC) AS ThuHangGia
+    FROM MonAn m
+    INNER JOIN DiaDiem dd ON m.MaDD = dd.MaDD
+)
+SELECT MaDD, TenDD, TenMon AS MonGiaCaoNhat, DonGia
+FROM MonDatNhat_CTE
+WHERE ThuHangGia = 1;
+
+-- Truy vấn 15/20: Tìm địa điểm có món chính và đồ uống
+SELECT dd.MaDD, dd.TenDD, dd.DiaChi
+FROM DiaDiem dd
+WHERE dd.MaDD IN (
+    SELECT m.MaDD FROM MonAn m JOIN DanhMucMon dm ON m.MaDM = dm.MaDM WHERE dm.TenDM = N'Món chính'
+    INTERSECT
+    SELECT m.MaDD FROM MonAn m JOIN DanhMucMon dm ON m.MaDM = dm.MaDM WHERE dm.TenDM = N'Đồ uống'
+);
+
+-- Truy vấn 16/20: Tổng hợp tiện ích
+SELECT dd.MaDD, dd.TenDD, STRING_AGG(ti.TenTI, N', ') AS DanhSachTienIch
+FROM DiaDiem dd
+INNER JOIN DiaDiem_TienIch ddt ON dd.MaDD = ddt.MaDD
+INNER JOIN TienIch ti ON ddt.MaTI = ti.MaTI
+GROUP BY dd.MaDD, dd.TenDD;
+
+-- Truy vấn 17/20: Tìm địa điểm theo tên
+SELECT MaDD, TenDD, DiaChi, GiaThapNhat, GiaCaoNhat
+FROM DiaDiem
+WHERE TenDD LIKE N'%Trà Vinh%'
+ORDER BY TenDD;
+
+-- Truy vấn 18/20: Thống kê địa điểm theo loại hình
+SELECT lh.MaLH, lh.TenLH, COUNT(dd.MaDD) AS SoLuongDiaDiem
+FROM LoaiHinh lh
+LEFT JOIN DiaDiem dd ON dd.MaLH = lh.MaLH
+GROUP BY lh.MaLH, lh.TenLH
+ORDER BY SoLuongDiaDiem DESC, lh.MaLH;
+
+-- Truy vấn 19/20: Tìm địa điểm theo giá và điểm đánh giá
+SELECT dd.MaDD, dd.TenDD, dd.GiaThapNhat,
+       CAST(AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) AS DECIMAL(4,2)) AS DiemTB
+FROM DiaDiem dd
+INNER JOIN DanhGia dg ON dg.MaDD = dd.MaDD
+WHERE dd.GiaThapNhat <= 50000 AND dd.TrangThai = N'Đang hoạt động'
+GROUP BY dd.MaDD, dd.TenDD, dd.GiaThapNhat
+HAVING AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) >= 4.5
+ORDER BY DiemTB DESC, dd.GiaThapNhat ASC, dd.MaDD;
+
+-- Truy vấn 20/20: Xếp loại địa điểm theo Function
+SELECT dd.MaDD, dd.TenDD,
+       COUNT(dg.MaDG) AS SoLuotDanhGia,
+       ISNULL(CAST(AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) AS DECIMAL(4,2)), 0) AS DiemTB,
+       dbo.fn_XepLoaiDiaDiem(CAST(AVG(CAST(dg.DiemSo AS DECIMAL(4,2))) AS DECIMAL(4,2))) AS XepLoai
+FROM DiaDiem dd
+LEFT JOIN DanhGia dg ON dd.MaDD = dg.MaDD
+GROUP BY dd.MaDD, dd.TenDD
+ORDER BY DiemTB DESC, SoLuotDanhGia DESC, dd.MaDD;
+
+GO
+
+-- PHẦN 5: KHAI THÁC VIEW, PROCEDURE VÀ KIỂM TRA
+SELECT * FROM vw_ThongTinTongHopDiaDiem ORDER BY MaDD;
+SELECT * FROM vw_TopDiaDiemUyTin ORDER BY DiemTrungBinh DESC, MaDD;
+EXEC sp_XemThucDonTheoDiaDiem @MaDD = 'DD03';
+
+-- Kiểm tra số dòng mẫu trước khi thêm đánh giá mới: tổng 115
+SELECT N'KhuVuc' AS TenBang, COUNT(*) AS SoBanGhi FROM KhuVuc
+UNION ALL SELECT N'LoaiHinh', COUNT(*) FROM LoaiHinh
+UNION ALL SELECT N'NguoiDung', COUNT(*) FROM NguoiDung
+UNION ALL SELECT N'DiaDiem', COUNT(*) FROM DiaDiem
+UNION ALL SELECT N'DanhMucMon', COUNT(*) FROM DanhMucMon
+UNION ALL SELECT N'MonAn', COUNT(*) FROM MonAn
+UNION ALL SELECT N'DanhGia', COUNT(*) FROM DanhGia
+UNION ALL SELECT N'TienIch', COUNT(*) FROM TienIch
+UNION ALL SELECT N'DiaDiem_TienIch', COUNT(*) FROM DiaDiem_TienIch
+UNION ALL SELECT N'GioMoCua', COUNT(*) FROM GioMoCua;
+
+-- Kiểm tra đúng 6 đối tượng do đề tài xây dựng, không tính đối tượng Database Diagram.
+SELECT name, type_desc
+FROM sys.objects
+WHERE name IN (
+    'fn_XepLoaiDiaDiem', 'vw_ThongTinTongHopDiaDiem', 'vw_TopDiaDiemUyTin',
+    'sp_TimKiemDiaDiemTheoKhuVucVaGia', 'sp_XemThucDonTheoDiaDiem', 'sp_ThemDanhGiaMoi'
+)
+ORDER BY type_desc, name;
+GO
+
+-- PHẦN 6: MINH HỌA THÊM MỚI ĐÁNH GIÁ SAU KHI XEM KẾT QUẢ HÌNH
+-- Chạy thủ tục này một lần; tổng dữ liệu tăng từ 115 lên 116 bản ghi.
+EXEC sp_ThemDanhGiaMoi @MaND = 'ND08', @MaDD = 'DD01', @DiemSo = 5,
+    @NoiDung = N'Món đặc sản rất ngon, sẽ quay lại!';
 GO
