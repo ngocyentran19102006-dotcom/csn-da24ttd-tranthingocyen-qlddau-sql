@@ -1,7 +1,4 @@
--- CSDL QUẢN LÝ ĐỊA ĐIỂM ĂN UỐNG - BẢN ĐỐI CHIẾU BÁO CÁO
--- Chỉ chạy một lần trên cơ sở dữ liệu mới, chưa tồn tại.
--- Nếu QUANLYDIADIEMANUONG đã tồn tại, hãy sao lưu và dùng môi trường mới.
--- Không tự động xóa cơ sở dữ liệu cũ.
+
 -- PHẦN 1: KHAI BÁO DỮ LIỆU
 USE master;
 GO
@@ -352,12 +349,12 @@ END;
 GO
 
 -- PHẦN 3: KẾT QUẢ MINH HỌA THEO THỨ TỰ HÌNH TRONG BÁO CÁO
--- Hình 4.1 và 4.2: xem Object Explorer và Database Diagram trong SSMS.
--- Hình 4.3: 12 dòng
+
+
 SELECT * FROM DiaDiem ORDER BY MaDD;
--- Hình 4.4: 23 dòng
+
 SELECT * FROM MonAn ORDER BY MaMon;
--- Hình 4.5: 17 dòng trước khi thêm đánh giá mới
+
 SELECT * FROM DanhGia ORDER BY MaDG;
 
 -- Hình 4.6: 8 dòng (truy vấn 02/20)
@@ -556,7 +553,6 @@ ORDER BY type_desc, name;
 GO
 
 -- PHẦN 6: MINH HỌA THÊM MỚI ĐÁNH GIÁ SAU KHI XEM KẾT QUẢ HÌNH
--- Chạy thủ tục này một lần; tổng dữ liệu tăng từ 115 lên 116 bản ghi.
 EXEC sp_ThemDanhGiaMoi @MaND = 'ND08', @MaDD = 'DD01', @DiemSo = 5,
     @NoiDung = N'Món đặc sản rất ngon, sẽ quay lại!';
 GO
